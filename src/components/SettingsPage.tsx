@@ -121,8 +121,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ isOpen, onClose }) =
   const handleSaveKey = async () => {
     if (!editingProvider || !editState.apiKey) return;
 
+    // Trim whitespace — copy-paste from settings pages often includes trailing newlines/spaces
+    const trimmedKey = editState.apiKey.trim();
+    setEditState(prev => ({ ...prev, apiKey: trimmedKey }));
+
     // Quick format validation before making API call
-    if (!quickValidateKeyFormat(editingProvider, editState.apiKey)) {
+    if (!quickValidateKeyFormat(editingProvider, trimmedKey)) {
       setEditState(prev => ({
         ...prev,
         error: getFormatError(editingProvider)
@@ -132,16 +136,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ isOpen, onClose }) =
 
     setEditState(prev => ({ ...prev, validating: true, error: undefined }));
 
-    const result = await validateApiKey(editingProvider, editState.apiKey);
+    const result = await validateApiKey(editingProvider, trimmedKey);
 
     if (result.isValid) {
-      await setProviderKey(editingProvider, editState.apiKey, true);
+      await setProviderKey(editingProvider, trimmedKey, true);
       setProviderValidation(editingProvider, true);
 
       // Fetch provider-specific resources after successful validation
       if (editingProvider === 'elevenlabs') {
         setLoadingVoices(true);
-        const voiceResult = await fetchElevenLabsVoices(editState.apiKey);
+        const voiceResult = await fetchElevenLabsVoices(trimmedKey);
         if (voiceResult.voices.length > 0) {
           await setCachedVoices('elevenlabs', voiceResult.voices);
           // Trigger re-render to show the voice selector
@@ -152,7 +156,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ isOpen, onClose }) =
 
       if (editingProvider === 'openrouter') {
         setLoadingModels(true);
-        const modelResult = await fetchOpenRouterModels(editState.apiKey);
+        const modelResult = await fetchOpenRouterModels(trimmedKey);
         if (modelResult.models.length > 0) {
           await setCachedModels('openrouter', modelResult.models);
           // Trigger re-render to show the model selector
@@ -457,12 +461,50 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ isOpen, onClose }) =
     );
   };
 
+  const renderServerProvidersTab = () => {
+    const enabledProviderIds = new Set(config.providers.filter(p => p.isEnabled).map(p => p.providerId));
+
+    return (
+      <div className="space-y-6">
+        <div className="bg-cyan-500/10 border border-cyan-500/20 rounded-xl p-4">
+          <h3 className="text-lg font-semibold text-white mb-2">Server-managed providers</h3>
+          <p className="text-sm text-slate-300">
+            API keys are read from the backend environment and never enter the browser. Update
+            <code className="mx-1 text-cyan-300">.env.local</code> and restart the backend to add or rotate a key.
+          </p>
+        </div>
+        <div className="grid gap-3">
+          {getAvailableProviders().map(provider => {
+            const enabled = enabledProviderIds.has(provider.id);
+            const info = PROVIDER_INFO[provider.id];
+            return (
+              <div key={provider.id} className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 flex items-center gap-4">
+                <div className={`w-10 h-10 rounded-lg bg-gradient-to-br ${info.color} flex items-center justify-center text-xl`}>
+                  {info.icon}
+                </div>
+                <div className="flex-1">
+                  <h4 className="font-medium text-white">{provider.name}</h4>
+                  <p className="text-xs text-slate-500">{provider.description}</p>
+                </div>
+                <span className={`text-xs px-3 py-1 rounded-full ${
+                  enabled ? 'bg-green-500/20 text-green-400' : 'bg-slate-700 text-slate-400'
+                }`}>
+                  {enabled ? 'Server ready' : 'Not configured'}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   // ============================================================================
   // TASK MAPPINGS TAB
   // ============================================================================
 
   const renderTaskMappingsTab = () => {
-    const enabledProviders = config.providers.filter(p => p.isEnabled && p.apiKey);
+    const enabledProviders = config.providers.filter(p => p.isEnabled);
     
     const getCapableModels = (taskType: TaskType) => {
       const required = TASK_REQUIRED_CAPABILITIES[taskType];
@@ -742,7 +784,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ isOpen, onClose }) =
           {/* Tabs */}
           <div className="flex border-b border-slate-800">
             {[
-              { id: 'apikeys' as const, label: 'API Keys', icon: 'Connect' },
+              { id: 'apikeys' as const, label: 'Providers', icon: 'Connect' },
               { id: 'tasks' as const, label: 'Task Mappings', icon: 'Connect' },
               { id: 'preferences' as const, label: 'Preferences', icon: 'Code' }
             ].map(tab => (
@@ -762,7 +804,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ isOpen, onClose }) =
 
           {/* Content */}
           <div className="p-6 max-h-[calc(100vh-200px)] overflow-y-auto">
-            {activeTab === 'apikeys' && renderApiKeysTab()}
+            {activeTab === 'apikeys' && renderServerProvidersTab()}
             {activeTab === 'tasks' && renderTaskMappingsTab()}
             {activeTab === 'preferences' && renderPreferencesTab()}
           </div>
