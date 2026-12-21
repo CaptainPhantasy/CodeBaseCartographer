@@ -1,8 +1,13 @@
 # Codebase Cartographer
 
-Codebase Cartographer maps, visualizes, and explains complex codebases. It uses
-configurable LLM providers to trace data flows, generate architecture diagrams,
-and support interactive code analysis from a local development workstation.
+> **Local development tool with server-side provider configuration.**
+>
+> All provider keys are stored server-side (environment variables, never sent
+> to the browser). Authentication uses JWT (15-min access + 7-day refresh).
+> CORS is restricted to a configured origin whitelist. Rate limiting and
+> Helmet security headers are active. Safe for local development — for
+> public deployment, configure a strong `JWT_SECRET` and an explicit
+> `ALLOWED_ORIGINS` env var before exposing to a network.
 
 API keys stay on the machine that runs the app. Treat provider credentials as
 secrets, prefer the in-app Settings UI or a local `.env.local` file, and do not
@@ -27,7 +32,7 @@ publish unauthenticated builds to shared or public hosts.
 
 - Node.js 18+
 - npm or yarn
-- At least one LLM API key (see [Provider Setup](#provider-setup))
+- At least one LLM provider key configured in the backend environment (see [Provider Setup](#provider-setup))
 
 ### Installation
 
@@ -42,16 +47,15 @@ npm install
 npm run dev
 ```
 
-The app opens at `http://localhost:5173`.
+The app will open at `http://localhost:7443`
 
 ### First Run
 
 On first launch, the **Setup Wizard** guides you through:
 
-1. **Select Providers** — Choose which LLM providers you want to use
-2. **Enter API Keys** — Enter your API keys (stored locally)
-3. **Configure Tasks** — Map features to your preferred providers
-4. **Start Exploring** — Begin mapping your codebase
+1. **Select Providers** - Choose which LLM providers you want to use
+2. **Configure Tasks** - Map features to your preferred providers
+3. **Start Exploring** - Begin mapping your codebase; keys remain server-side
 
 ## Provider Setup
 
@@ -81,10 +85,10 @@ On first launch, the **Setup Wizard** guides you through:
 
 ### Resource Selection Features
 
-After adding your API keys in Settings → API Keys, the application fetches and displays available resources:
+After configuring provider keys in the backend environment, the application fetches available resources through the authenticated proxy:
 
-**ElevenLabs Voice Selection**
-- Fetches available voices after API key validation
+**🎵 ElevenLabs Voice Selection**
+- Automatically fetches your available voices through the backend proxy
 - Categorizes voices by type (Cloned, Premade, Generated, Other)
 - Plays voice previews directly in the UI
 - Shows voice descriptions and labels
@@ -160,9 +164,9 @@ codebase-cartographer/
 
 ## Configuration
 
-### Environment Variables (Optional)
+### Environment Variables
 
-You can pre-configure API keys via environment variables. Copy `.env.example` to `.env.local`:
+Provider API keys are configured server-side. Copy `.env.example` to `.env.local`:
 
 ```bash
 cp .env.example .env.local
@@ -171,21 +175,21 @@ cp .env.example .env.local
 Then edit `.env.local` with your keys:
 
 ```env
-VITE_GOOGLE_API_KEY=your_google_key
-VITE_OPENAI_API_KEY=your_openai_key
-# etc.
+GOOGLE_API_KEY=your_google_key
+OPENAI_API_KEY=your_openai_key
+# etc. — see .env.example for the full list (auth, CORS, rate limits)
 ```
 
-The in-app Settings UI is the recommended way to manage keys. Environment variables serve as fallbacks.
+**Note:** Keys are read by the backend proxy only (`server/src/llm/keyStore.ts`). The browser never receives them.
 
-### Local Storage
+### Non-Secret Configuration (browser storage)
 
-Configuration is stored in browser localStorage:
+The browser stores non-secret settings only. Provider API keys are never
+written here — those live in server-side env vars.
 
-- API keys are obfuscated for local use; do not treat client storage as a vault on shared machines
-- Task mappings and preferences are JSON-stored
-- Config can be exported/imported via Settings
-- Voice and model selections are cached for faster loading
+- Task mappings and preferences (JSON)
+- Voice and model selections (for faster load)
+- Import/export via Settings
 
 ## Documentation
 
@@ -222,50 +226,64 @@ For detailed instructions, see [Adding a Provider](docs/ADDING_A_PROVIDER.md). S
 3. Update type definitions in `src/types/capabilities.ts`
 4. Update adapter factory and UI components
 
-## Security Notes
+### Test Coverage
 
-Codebase Cartographer is intended for local workstation use. It does not ship
-with multi-user authentication, server-side key management, rate limiting, or
-production CORS/CSP defaults. Keep provider keys private, rotate them if
-exposure is suspected, and avoid running the UI on shared or public devices.
+Run `npm run test:coverage` (client) and `cd server && npm run test:coverage` (server).
+Coverage thresholds act as regression guards and fail CI when coverage drops
+(baseline 2026-06-11):
 
-### Key Storage
+| Project | Statements | Branches | Functions | Lines |
+|---------|-----------|----------|-----------|-------|
+| Client  | 70% (gate: 68) | 59% (gate: 56) | 73% (gate: 71) | 71% (gate: 69) |
+| Server  | 39% (gate: 37) | 78% (gate: 75) | 74% (gate: 71) | 39% (gate: 37) |
 
-- API keys may be stored in browser localStorage with AES-GCM-256 encryption and PIN protection
-- Auto-lock after 15 minutes of inactivity
-- Do not commit `.env.local` files (already listed in `.gitignore`)
+HTML reports land in `coverage/index.html` in each project.
 
-### Known Hardening Gaps
+## 🔒 Security Notes
 
-| Issue | Severity | Status |
-|-------|----------|--------|
-| No authentication | High | Not implemented |
-| Permissive CORS | High | Allows all origins in local server |
-| No CSP headers | High | Not implemented |
-| No rate limiting | Medium | Not implemented |
-| Client-side key storage | Medium | Encrypted but client-accessible |
+> All LLM provider calls are proxied through the authenticated backend
+> (`/api/llm/*`). The browser never handles raw API keys.
 
-### Recommended Practices
+### Key Storage Security
+- Keys live server-side in environment variables: `GOOGLE_API_KEY`, `OPENAI_API_KEY`,
+  `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `ELEVENLABS_API_KEY`, `LOCAL_LLM_ENDPOINT`
+- The browser never sees the raw keys — it only sends prompts to the authenticated
+  `/api/llm/*` proxy
+- Configure keys via `.env.local` (already in .gitignore) or your shell environment
+- For multi-user deployments, swap `process.env` reads for AWS Secrets Manager /
+  HashiCorp Vault (see `server/src/llm/keyStore.ts`)
 
-1. Run on a personal development machine
-2. Prefer `.env.local` or the Settings UI for keys; never commit secrets
-3. Rotate API keys if you suspect exposure
-4. Use keys with the minimum required scopes
-5. Monitor provider usage dashboards for unusual activity
+### Security Posture (Implemented)
+| Layer | Implementation | Location |
+|-------|----------------|----------|
+| Authentication | JWT (access + refresh) | `server/src/middleware/auth.ts` |
+| CORS | Origin whitelist (env) | `server/src/server.ts` |
+| Security headers | Helmet defaults | `server/src/server.ts` |
+| Rate limiting | 100/15m general, 10/1m strict | `server/src/middleware/rateLimit.ts` |
+| Key storage | Server-side env vars only | `server/src/llm/keyStore.ts` |
+| LLM proxy | All provider calls server-side | `server/src/llm/proxy.ts` |
 
-### Production Deployment Requirements
+### Recommended Operational Practices
 
-Before any shared or hosted deployment, implement:
+1. **Strong `JWT_SECRET`**: Set a 32+ byte random value before exposing to a network
+2. **Set `ALLOWED_ORIGINS`**: Lock the CORS origin to your exact frontend URL
+3. **Key Rotation**: Rotate provider API keys on a regular schedule
+4. **Least Privilege**: Issue provider keys with the minimum scopes you need
+5. **Usage Monitoring**: Watch your provider dashboards for unusual activity
 
-- Server-side key management (never expose keys to clients)
-- Authentication and authorization
-- A backend proxy for LLM API calls
-- A secure key vault
-- Restricted CORS origins
-- CSP headers
-- Rate limiting
+### Production Hardening Checklist
+Before deploying to a shared/public network:
+- [ ] Set a strong `JWT_SECRET` (32+ random bytes)
+- [ ] Set `ALLOWED_ORIGINS` to your exact frontend URL
+- [ ] Enable HTTPS at the proxy layer (Caddy, nginx, or cloud LB)
+- [ ] Move provider keys from `.env` to a secret manager
+- [ ] Configure log rotation and centralized logging
+- [ ] Review and tighten rate-limit windows for your traffic profile
 
 ### Data Privacy
+- API keys remain on the backend and are attached only to outbound requests to their respective providers
+- No keys are sent to any third-party services or intermediaries
+- No telemetry or analytics data is collected by this application
 
 - API keys are sent only to their respective providers
 - No keys are sent to third-party intermediaries by this application

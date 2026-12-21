@@ -4,6 +4,7 @@
 
 import React, { useState, useRef } from 'react';
 import { ElevenLabsVoice } from '../types/capabilities';
+import { apiFetch } from '../services/apiClient';
 
 // ============================================================================
 // TYPES
@@ -114,15 +115,14 @@ export const VoiceSelector: React.FC<VoiceSelectorProps> = ({
     setPreviewError(null);
 
     try {
-      // Use proxy to avoid CORS issues - use backend server on port 3000
-      const backendUrl = 'http://localhost:3000';
-      const proxyUrl = `${backendUrl}/api/elevenlabs/preview?url=${encodeURIComponent(voice.preview_url)}`;
+      // Use backend proxy to avoid CORS issues (Vite dev server proxies /api → backend)
+      const proxyUrl = `/api/elevenlabs/preview?url=${encodeURIComponent(voice.preview_url)}`;
 
       setPreviewingVoice(voice.voice_id);
       setPreviewError(null);
 
       // Fetch as blob first to avoid CORS issues with Audio element
-      const response = await fetch(proxyUrl);
+      const response = await apiFetch(proxyUrl);
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }

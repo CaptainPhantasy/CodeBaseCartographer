@@ -24,6 +24,7 @@ import { useConfig } from './hooks/useConfig';
 import { getConfigManager } from './config/configManager';
 import DOMPurify from 'dompurify';
 import { sanitizeError } from './utils/errorSanitizer';
+import { apiFetch } from './services/apiClient';
 
 // Tooltip component for unavailable features
 const FeatureTooltip: React.FC<{ message: string; children: React.ReactNode }> = ({ message, children }) => (
@@ -159,7 +160,7 @@ const App: React.FC = () => {
       setMessages(prev => [...prev, { 
         id: Date.now().toString(), 
         role: 'model', 
-        text: ' No LLM provider configured. Please go to Settings and add an API key to enable chat functionality.', 
+        text: 'No LLM provider configured. Add a provider key to the backend environment and restart the server.',
         timestamp: new Date() 
       }]);
       return;
@@ -242,7 +243,7 @@ const App: React.FC = () => {
       setMessages(prev => [...prev, {
         id: Date.now().toString(),
         role: 'model',
-        text: "Error: " + sanitizedError + "\n\nPlease check your API key configuration in Settings.",
+        text: "Error: " + sanitizedError + "\n\nPlease check the backend provider configuration.",
         timestamp: new Date()
       }]);
     } finally {
@@ -277,7 +278,7 @@ const App: React.FC = () => {
     try {
       const fetchPromises = codeFiles.map(async (path) => {
         try {
-          const response = await fetch(`/api/files/${encodeURIComponent(path)}`);
+          const response = await apiFetch(`/api/files/${encodeURIComponent(path)}`);
           if (response.ok) {
             const data = await response.json();
             const content = data.content?.slice(0, MAX_CONTENT_SIZE) || '';
