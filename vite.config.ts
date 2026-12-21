@@ -9,7 +9,7 @@ export default defineConfig(() => {
         host: '0.0.0.0',
         proxy: {
           '/api': {
-            target: 'http://localhost:3000',
+            target: 'http://localhost:17460',
             changeOrigin: true,
           },
         },
@@ -25,7 +25,6 @@ export default defineConfig(() => {
           output: {
             manualChunks: {
               'vendor-visualization': ['d3', '@xyflow/react', 'dagre'],
-              'vendor-ai': ['@google/genai', '@elevenlabs/elevenlabs-js'],
             },
           },
         },
